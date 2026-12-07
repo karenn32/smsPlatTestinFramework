@@ -1,175 +1,185 @@
-# Gatum-Auto-Testing
+# SMS Platform Testing Framework
 
-## Getting started
+An end-to-end testing framework built with Playwright Test and TypeScript. It covers the cabinet and admin interfaces through reusable page objects, fixtures, API clients, and optional database helpers.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## Technology stack
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+- Playwright Test 1.56+
+- TypeScript 5 in strict mode
+- Node.js and npm
+- PrimeVue-aware page objects
+- Qase TestOps integration
+- Optional MySQL access through an SSH tunnel
 
-# Gatum Auto Testing
+## Repository structure
 
-Набор Playwright тестов на TypeScript для проекта "Gatum" (структура страниц + e2e тесты).
-
-## Коротко
-
-Проект использует Playwright + TypeScript. Тесты находятся в папке `tests/`, страницы и helpers — в `pages/` и `common/`.
-
-Основные команды (в `package.json`):
-
-- `npm test` — запускает `playwright test`.
-- `npm run test:headed` — запускает тесты в режиме с GUI.
-- `npm run report` — открывает отчёт Playwright (`playwright show-report`).
-- `npm run codegen` — запускает `playwright codegen`.
-- `npm run format` — запускает Prettier по всему репозиторию (включён в devDependencies).
-
-## Требования
-
-- Node.js (LTS) — рекомендуемую версию смотрите в окружении команды. Проверено на Node 18+.
-
-# Gatum Auto Testing
-
-A Playwright + TypeScript end-to-end test suite for the Gatum project (page objects and e2e tests).
-
-## Overview
-
-This repository contains Playwright tests written in TypeScript. Tests are located under `tests/`. Page objects and helpers are located under `pages/` and `pages/common/`.
-
-Available npm scripts (see `package.json`):
-
-- `npm test` — run `playwright test` (headless)
-- `npm run test:headed` — run tests in headed mode (useful for debugging)
-- `npm run report` — open Playwright report (`playwright show-report`)
-- `npm run codegen` — launch Playwright codegen
-- `npm run format` — run Prettier across the repository
+```text
+fixtures/              Playwright fixtures, authentication helpers, and data builders
+pages/                 Page objects for the cabinet and admin interfaces
+src/api/               Typed API clients
+src/db/                Optional MySQL and SSH tunnel support
+src/types/             Shared request and response types
+tests/admin/           Admin interface tests
+tests/cabinet-new/     Cabinet tests grouped by product area
+```
 
 ## Requirements
 
-- Node.js (LTS recommended). The project works with Node 18+.
-- npm (or yarn/pnpm) to install dependencies.
+- A current Node.js LTS release
+- npm
+- Access to the target test environment
+- Test account credentials
+- MySQL and SSH credentials only when running database-backed tests
 
 ## Installation
 
-Clone the repository and install dependencies:
+Clone the repository and install the locked dependencies:
 
-```powershell
-git clone <repo-url>
-cd auto
-npm install
+```bash
+git clone https://github.com/karenn32/smsPlatTestinFramework.git
+cd smsPlatTestinFramework
+npm ci
 ```
 
-Optionally install Playwright browsers:
+Install the Playwright browser binaries:
 
-```powershell
+```bash
 npx playwright install
 ```
 
-## Environment variables
+On Linux CI workers, install the required system dependencies as well:
 
-Create a local `.env` file (do not commit secrets). The test suite uses these variables:
-
-- `CABINET_APP_LOGIN` — login for the cabinet app
-- `CABINET_APP_PASSWORD` — password for the cabinet app
-
-Example `.env`:
-
-```
-CABINET_APP_LOGIN=someone@example.com
-CABINET_APP_PASSWORD=supersecret
+```bash
+npx playwright install --with-deps
 ```
 
-The repository already ignores `.env` files in `.gitignore`.
+## Configuration
 
-### Secrets (SSH keys, local-only)
+Copy the example environment file and fill in only the values required by the tests you plan to run:
 
-Private keys must NOT be committed. Put them under [secrets/](secrets/) (the folder is ignored by git) and reference them from `.env` via file paths.
+```bash
+cp .env.example .env
+```
 
-### MySQL (optional)
+On PowerShell:
 
-If you need to run checks or seed data directly in MySQL during tests, configure the following variables in `.env`:
+```powershell
+Copy-Item .env.example .env
+```
 
-- `MYSQL_SERVER_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`
+The main configuration variables are:
 
-Optionally, if MySQL is only доступен через SSH tunnel:
+| Variable                 | Purpose                                             |
+| ------------------------ | --------------------------------------------------- |
+| `API_BASE_URL`           | Backend API base URL                                |
+| `WEB_BASE_URL`           | Cabinet web application base URL                    |
+| `ADMIN_BASE_URL`         | Admin web application base URL                      |
+| `CABINET_APP_LOGIN`      | Cabinet test account login                          |
+| `CABINET_APP_PASSWORD`   | Cabinet test account password                       |
+| `ADMIN_APP_LOGIN`        | Admin test account login                            |
+| `ADMIN_APP_PASSWORD`     | Admin test account password                         |
+| `DATABASE_USER_LOGIN`    | Login for tests that require the database user role |
+| `DATABASE_USER_PASSWORD` | Password for the database user role                 |
 
-- `MYSQL_SSH_HOST`, `MYSQL_SSH_PORT` (default `22`), `MYSQL_SSH_USERNAME`, `MYSQL_SSH_KEY_PATH`
+Set `ENV=dev` or `ENV=stage` to use the corresponding `DEV_*` or `STAGE_*` URL and database variables. Without `ENV`, the unprefixed variables are used.
 
-DB helper is available in [src/db/mysql.ts](src/db/mysql.ts).
+### Optional MySQL and SSH settings
+
+Database-backed tests may also require:
+
+- `MYSQL_SERVER_HOST`
+- `MYSQL_PORT`
+- `MYSQL_DATABASE`
+- `MYSQL_USER`
+- `MYSQL_PASSWORD`
+- `MYSQL_SSH_HOST`
+- `MYSQL_SSH_USERNAME`
+- `MYSQL_SSH_KEY_PATH`
+- `MYSQL_SSH_KEY_PASSPHRASE`
+
+Keep private keys under `secrets/` and reference them by path. Never commit `.env` files, credentials, private keys, session files, database dumps, or production data.
 
 ## Running tests
 
-Run the full test suite (headless):
+Run the complete configured suite in headless mode:
 
-```powershell
+```bash
 npm test
 ```
 
-Run a single test file:
+Run the suite with a visible browser:
 
-```powershell
-npx playwright test tests/cabinet-new/auth/login.spec.ts
-```
-
-Run tests in headed mode:
-
-```powershell
+```bash
 npm run test:headed
 ```
 
-Test reports are generated in `playwright-report/`, and test artifacts appear in `test-results/`.
+Run one file or directory:
 
-## Formatting and VS Code
+```bash
+npx playwright test tests/cabinet-new/email
+npx playwright test tests/cabinet-new/auth/login.spec.ts
+```
 
-Prettier is configured for this project. Run formatting manually:
+List tests without executing them:
 
-```powershell
+```bash
+npx playwright test --list
+```
+
+Open the latest HTML report:
+
+```bash
+npm run report
+```
+
+Playwright stores HTML reports in `playwright-report/` and test artifacts in `test-results/`. Traces are retained on failure, and screenshots are captured only for failed tests.
+
+## Qase reporting
+
+Qase reporting is disabled by default. To enable it, provide a token and set the reporting flag:
+
+```dotenv
+REPORT_TO_QASE=true
+QASE_TESTOPS_API_TOKEN=your_token
+```
+
+The configured Qase project code is `GATUM`.
+
+## Code style
+
+Format supported source and documentation files with Prettier:
+
+```bash
 npm run format
 ```
 
-I added workspace settings in `.vscode/settings.json` to enable `formatOnSave` and set Prettier as the default formatter. If format-on-save does not work, open Command Palette → "Format Document With..." → "Configure Default Formatter..." and select Prettier.
+Check formatting without changing files:
 
-Recommended VS Code extensions are in `.vscode/extensions.json` (`esbenp.prettier-vscode`, `dbaeumer.vscode-eslint`).
-
-## Project structure
-
-- `pages/` — Page objects grouped by area (e.g. `cabinet-new`, `admin`, `common`)
-- `tests/` — Playwright test suites
-- `data/` — helper data and snapshots
-- `trace/`, `playwright-report/`, `test-results/` — test artifacts (ignored)
-
-## CI / Integration tips
-
-Suggested CI steps:
-
-- `npm ci`
-- `npx playwright install --with-deps` (useful in container environments)
-- `npx playwright test --reporter=list`
-
-It can be useful to run a style check step:
-
-```powershell
+```bash
 npx prettier --check "**/*.{ts,tsx,js,jsx,json,md}"
 ```
 
+Page objects use stable `data-test` attributes whenever possible. Authentication and test data setup should use API fixtures instead of UI login or UI-based seeding.
+
+## Public snapshot notes
+
+This repository is a sanitized snapshot. Local credentials, private keys, SQL data dumps, phone-number fixtures, and internal smoke suites are intentionally excluded. Some database-backed or internal tests may therefore require private local assets before they can run.
+
 ## Troubleshooting
 
-- If `npx tsc --noEmit` reports errors that come from `node_modules`, you can run `npx tsc --noEmit --skipLibCheck` to ignore library type errors while debugging your own code.
-- If Playwright cannot find browsers, run `npx playwright install`.
-- Ensure required environment variables are present when running tests that use real credentials.
-
-## Pre-commit formatting (optional)
-
-Consider adding Husky + lint-staged to run `npm run format` before commits. I can add this configuration if you want.
+- If Playwright cannot find a browser executable, run `npx playwright install`.
+- If a test reports a missing environment variable, add it to your local `.env` file.
+- If authentication fails, verify the selected environment URLs and account credentials.
+- If a database-backed test fails before execution, verify the MySQL connection and SSH key permissions.
+- Use `npx playwright test --list` to validate test discovery without contacting the application.
 
 ## Contributing
 
-1. Create a branch named `feature/` or `fix/`.
-2. Run `npm run format` and `npx playwright test` locally before opening a PR.
-3. Describe what the tests cover in the PR description.
-
-## Authors & Acknowledgements
-
-This repository was created to automate e2e testing. Thanks to the Playwright and Prettier projects and contributors.
+1. Create a focused feature or fix branch.
+2. Keep credentials and generated artifacts out of Git.
+3. Run the relevant tests and formatting checks.
+4. Describe the affected area and test coverage in the pull request.
 
 ## License
 
-Specify your project license here (if applicable).
+This project uses the ISC license declared in `package.json`.
