@@ -1,0 +1,230 @@
+name: New Cabinet Tests
+run-name: New Cabinet - ${{ github.event.inputs.subtags || github.event.inputs.tags || '@smoke' }}; Qase:${{ github.event.inputs.reportToQase }}; Slack:${{ github.event.inputs.reportToSlack }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: 'Select a test suite'
+        required: false
+        default: ''
+        type: choice
+        options:
+          - ''
+          - '@all'
+          - '@smoke'
+          - '@login'
+          - '@sms'
+          - '@finance'
+          - '@traffic'
+          - '@settings'
+          - '@api'
+          - '@auth'
+      subtags:
+        description: 'or, Sub-suite (overrides suite selection if specified)'
+        required: false
+        default: ''
+        type: choice
+        options:
+          - ''
+          - '@blacklist'
+          - '@compose'
+          - '@databases'
+          - '@scheduled'
+          - '@senders'
+          - '@template'
+          - '@invoices'
+          - '@prices'
+          - '@report'
+          - '@blocked'
+          - '@campaigns'
+          - '@fulldata'
+          - '@incoming'
+          - '@inc-reports'
+          - '@responses'
+          - '@waiting'
+          - '@sub-account'
+          - '@profile'
+          - '@marketplace'
+          - '@feedback'
+          - '@restapi'
+          - '@get'
+          - '@signup'
+      reportToQase:
+        description: 'Send results to Qase'
+        required: true
+        default: false
+        type: boolean
+      reportToSlack:
+        description: 'Send results to Slack'
+        required: true
+        default: false
+        type: boolean
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
+
+      - name: Run Playwright tests
+        env:
+          ADMIN_APP_LOGIN: ${{ secrets.ADMIN_APP_LOGIN }}
+          ADMIN_APP_PASSWORD: ${{ secrets.ADMIN_APP_PASSWORD }}
+          CABINET_APP_LOGIN: ${{ secrets.CABINET_APP_LOGIN }}
+          CABINET_APP_PASSWORD: ${{ secrets.CABINET_APP_PASSWORD }}
+          DATABASE_USER_LOGIN: ${{ secrets.DATABASE_USER_LOGIN }}
+          DATABASE_USER_PASSWORD: ${{ secrets.DATABASE_USER_PASSWORD }}
+          QASE_TESTOPS_API_TOKEN: ${{ secrets.QASE_TESTOPS_API_TOKEN }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          MYSQL_USER: ${{ secrets.MYSQL_USER }}
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          MYSQL_SERVER_HOST: ${{ secrets.MYSQL_SERVER_HOST }}
+          MYSQL_PORT: ${{ secrets.MYSQL_PORT }}
+          MYSQL_DATABASE: ${{ secrets.MYSQL_DATABASE }}
+          MYSQL_SSH_HOST: ${{ secrets.MYSQL_SSH_HOST }}
+          MYSQL_SSH_USERNAME: ${{ secrets.MYSQL_SSH_USERNAME }}
+          MYSQL_SSH_PRIVATE_KEY_B64: ${{ secrets.MYSQL_SSH_PRIVATE_KEY_B64 }}
+          REPORT_TO_QASE: ${{ github.event.inputs.reportToQase }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+        run: |
+          # Determine which tag to use
+          if [ -n "${{ github.event.inputs.subtags }}" ]; then
+            TAG="${{ github.event.inputs.subtags }}"
+          elif [ -n "${{ github.event.inputs.tags }}" ]; then
+            TAG="${{ github.event.inputs.tags }}"
+          else
+            TAG="@smoke"
+          fi
+
+          echo "Running tests with tag: $TAG"
+
+          if [ "$TAG" = "@all" ]; then
+            npx playwright test
+          else
+            npx playwright test --grep "$TAG"
+          fi
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.event.inputs.subtags || github.event.inputs.tags || 'smoke' }}
+          path: playwright-report/
+          retention-days: 30
+
+      - name: Add test results to summary
+        if: always()
+        id: test-summary
+        run: |
+          if [ -f test-results/junit.xml ]; then
+            TOTAL=$(grep -o 'tests="[0-9]*"' test-results/junit.xml | head -1 | grep -o '[0-9]*')
+            FAILURES=$(grep -o 'failures="[0-9]*"' test-results/junit.xml | head -1 | grep -o '[0-9]*')
+            SKIPPED=$(grep -o 'skipped="[0-9]*"' test-results/junit.xml | head -1 | grep -o '[0-9]*')
+            PASSED=$((TOTAL - FAILURES - SKIPPED))
+
+            # Calculate percentages for progress bar
+            PASSED_PCT=$(( TOTAL > 0 ? (PASSED * 100) / TOTAL : 0 ))
+            FAILED_PCT=$(( TOTAL > 0 ? (FAILURES * 100) / TOTAL : 0 ))
+            SKIPPED_PCT=$(( TOTAL > 0 ? (SKIPPED * 100) / TOTAL : 0 ))
+
+            echo "✅ Passed:  $PASSED/$TOTAL ($PASSED_PCT%)" >> $GITHUB_STEP_SUMMARY
+            echo "❌ Failed:  $FAILURES/$TOTAL ($FAILED_PCT%)" >> $GITHUB_STEP_SUMMARY
+            echo "⏭️ Skipped: $SKIPPED/$TOTAL ($SKIPPED_PCT%)" >> $GITHUB_STEP_SUMMARY
+
+            # Store values for Slack notification
+            echo "total=$TOTAL" >> $GITHUB_OUTPUT
+            echo "passed=$PASSED" >> $GITHUB_OUTPUT
+            echo "failed=$FAILURES" >> $GITHUB_OUTPUT
+            echo "skipped=$SKIPPED" >> $GITHUB_OUTPUT
+            echo "status=$([ $FAILURES -eq 0 ] && echo 'success' || echo 'failure')" >> $GITHUB_OUTPUT
+          else
+            echo "⚠️ No test results found" >> $GITHUB_STEP_SUMMARY
+            echo "total=0" >> $GITHUB_OUTPUT
+            echo "passed=0" >> $GITHUB_OUTPUT
+            echo "failed=0" >> $GITHUB_OUTPUT
+            echo "skipped=0" >> $GITHUB_OUTPUT
+            echo "status=unknown" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Send results to Slack
+        if: always() && github.event.inputs.reportToSlack == 'true'
+        run: |
+          STATUS_EMOJI="✅"
+          if [ "${{ steps.test-summary.outputs.status }}" = "failure" ]; then
+            STATUS_EMOJI="❌"
+          fi
+
+          curl -X POST https://slack.com/api/chat.postMessage \
+            -H 'Authorization: Bearer ${{ secrets.SLACK_BOT_TOKEN }}' \
+            -H 'Content-type: application/json' \
+            -d '{
+              "channel": "autotests-reports",
+              "blocks": [
+                {
+                  "type": "header",
+                  "text": {
+                    "type": "plain_text",
+                    "text": "'"$STATUS_EMOJI"' Test Report",
+                    "emoji": true
+                  }
+                },
+                {
+                  "type": "section",
+                  "fields": [
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Total:*\n${{ steps.test-summary.outputs.total }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Passed:*\n${{ steps.test-summary.outputs.passed }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Failed:*\n${{ steps.test-summary.outputs.failed }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Skipped:*\n${{ steps.test-summary.outputs.skipped }}"
+                    }
+                  ]
+                },
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "Branch: *${{ github.ref_name }}*"
+                  }
+                },
+                {
+                  "type": "actions",
+                  "elements": [
+                    {
+                      "type": "button",
+                      "text": {
+                        "type": "plain_text",
+                        "text": "View Report",
+                        "emoji": true
+                      },
+                      "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+                    }
+                  ]
+                }
+              ]
+            }'

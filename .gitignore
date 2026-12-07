@@ -1,0 +1,24 @@
+node_modules
+playwright-report
+test-results
+dist
+.env
+.vscode
+.prettiercache
+
+# Local secrets (never commit)
+secrets/**
+!secrets/README.md
+!secrets/ssh/.gitkeep
+
+# Common private key formats
+*.pem
+*.ppk
+*.key
+
+# Sensitive test data excluded from public snapshots
+sql/
+fixtures/user-fixture.ts
+fixtures/files/blacklist_phones.csv
+tests/cabinet-new/smoke/
+.codex-sanitized-index*

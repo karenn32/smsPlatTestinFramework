@@ -1,0 +1,33 @@
+{
+  "name": "auto",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "report": "playwright show-report",
+    "codegen": "playwright codegen"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^24.8.1",
+    "@types/ssh2": "^1.15.4",
+    "playwright-qase-reporter": "^2.1.6",
+    "prettier": "^2.8.8",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "ajv": "^8.18.0",
+    "axios": "^1.13.6",
+    "diff": "^8.0.3",
+    "dotenv": "^17.4.2",
+    "mysql2": "^3.14.4",
+    "ssh2": "^1.17.0"
+  }
+}

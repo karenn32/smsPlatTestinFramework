@@ -1,0 +1,165 @@
+#name: Daily Scheduled Run
+#run-name: Daily Scheduled Run
+#
+#on:
+#  schedule:
+#    - cron: '0 4 * * 1-5' # Runs Monday to Friday at 4:00 UTC
+#
+#jobs:
+#  test:
+#    runs-on: ubuntu-latest
+#    timeout-minutes: 120
+#
+#    steps:
+#      - name: Checkout code
+#        uses: actions/checkout@v4
+#
+#      - name: Setup Node.js
+#        uses: actions/setup-node@v4
+#        with:
+#          node-version: '20'
+#          cache: 'npm'
+#
+#      - name: Install dependencies
+#        run: npm ci
+#
+#      - name: Install Playwright browsers
+#        run: npx playwright install --with-deps
+#
+#      - name: Run Playwright tests
+#        env:
+#          ADMIN_APP_LOGIN: ${{ secrets.ADMIN_APP_LOGIN }}
+#          ADMIN_APP_PASSWORD: ${{ secrets.ADMIN_APP_PASSWORD }}
+#          CABINET_APP_LOGIN: ${{ secrets.CABINET_APP_LOGIN }}
+#          CABINET_APP_PASSWORD: ${{ secrets.CABINET_APP_PASSWORD }}
+#          DATABASE_USER_LOGIN: ${{ secrets.DATABASE_USER_LOGIN }}
+#          DATABASE_USER_PASSWORD: ${{ secrets.DATABASE_USER_PASSWORD }}
+#          QASE_TESTOPS_API_TOKEN: ${{ secrets.QASE_TESTOPS_API_TOKEN }}
+#          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+#          MYSQL_USER: ${{ secrets.MYSQL_USER }}
+#          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+#          MYSQL_SERVER_HOST: ${{ secrets.MYSQL_SERVER_HOST }}
+#          MYSQL_PORT: ${{ secrets.MYSQL_PORT }}
+#          MYSQL_DATABASE: ${{ secrets.MYSQL_DATABASE }}
+#          MYSQL_SSH_HOST: ${{ secrets.MYSQL_SSH_HOST }}
+#          MYSQL_SSH_USERNAME: ${{ secrets.MYSQL_SSH_USERNAME }}
+#          MYSQL_SSH_PRIVATE_KEY_B64: ${{ secrets.MYSQL_SSH_PRIVATE_KEY_B64 }}
+#          REPORT_TO_QASE: false
+#          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+#
+#        run: |
+#            npx playwright test
+#
+#      - name: Get current date
+#        if: always()
+#        id: date
+#        run: echo "date=$(date +'%d.%m.%Y-%H.%M.%S')" >> $GITHUB_OUTPUT
+#
+#      - name: Upload test report
+#        if: always()
+#        uses: actions/upload-artifact@v4
+#        with:
+#          name: playwright-report-${{ steps.date.outputs.date }}
+#          path: playwright-report/
+#          retention-days: 30
+#
+#      - name: Add test results to summary
+#        if: always()
+#        id: test-summary
+#        run: |
+#          if [ -f test-results/junit.xml ]; then
+#            TOTAL=$(grep -o 'tests="[0-9]*"' test-results/junit.xml | head -1 | grep -o '[0-9]*')
+#            FAILURES=$(grep -o 'failures="[0-9]*"' test-results/junit.xml | head -1 | grep -o '[0-9]*')
+#            SKIPPED=$(grep -o 'skipped="[0-9]*"' test-results/junit.xml | head -1 | grep -o '[0-9]*')
+#            PASSED=$((TOTAL - FAILURES - SKIPPED))
+#
+#             # Calculate percentages for progress bar
+#            PASSED_PCT=$(( TOTAL > 0 ? (PASSED * 100) / TOTAL : 0 ))
+#            FAILED_PCT=$(( TOTAL > 0 ? (FAILURES * 100) / TOTAL : 0 ))
+#            SKIPPED_PCT=$(( TOTAL > 0 ? (SKIPPED * 100) / TOTAL : 0 ))
+#
+#            echo "✅ Passed:  $PASSED/$TOTAL ($PASSED_PCT%)" >> $GITHUB_STEP_SUMMARY
+#            echo "❌ Failed:  $FAILURES/$TOTAL ($FAILED_PCT%)" >> $GITHUB_STEP_SUMMARY
+#            echo "⏭️ Skipped: $SKIPPED/$TOTAL ($SKIPPED_PCT%)" >> $GITHUB_STEP_SUMMARY
+#
+#            # Store values for Slack notification
+#            echo "total=$TOTAL" >> $GITHUB_OUTPUT
+#            echo "passed=$PASSED" >> $GITHUB_OUTPUT
+#            echo "failed=$FAILURES" >> $GITHUB_OUTPUT
+#            echo "skipped=$SKIPPED" >> $GITHUB_OUTPUT
+#            echo "status=$([ $FAILURES -eq 0 ] && echo 'success' || echo 'failure')" >> $GITHUB_OUTPUT
+#          else
+#            echo "⚠️ No test results found" >> $GITHUB_STEP_SUMMARY
+#            echo "total=0" >> $GITHUB_OUTPUT
+#            echo "passed=0" >> $GITHUB_OUTPUT
+#            echo "failed=0" >> $GITHUB_OUTPUT
+#            echo "skipped=0" >> $GITHUB_OUTPUT
+#            echo "status=unknown" >> $GITHUB_OUTPUT
+#          fi
+#
+#      - name: Send results to Slack
+#        if: always()
+#        run: |
+#          STATUS_EMOJI="✅"
+#          if [ "${{ steps.test-summary.outputs.status }}" = "failure" ]; then
+#            STATUS_EMOJI="❌"
+#          fi
+#
+#          curl -X POST https://slack.com/api/chat.postMessage \
+#            -H 'Authorization: Bearer ${{ secrets.SLACK_BOT_TOKEN }}' \
+#            -H 'Content-type: application/json' \
+#            -d '{
+#              "channel": "autotests-reports",
+#              "blocks": [
+#                {
+#                  "type": "header",
+#                  "text": {
+#                    "type": "plain_text",
+#                    "text": "'"$STATUS_EMOJI"' Daily Test Run",
+#                    "emoji": true
+#                  }
+#                },
+#                {
+#                  "type": "section",
+#                  "fields": [
+#                    {
+#                      "type": "mrkdwn",
+#                      "text": "*Total:*\n${{ steps.test-summary.outputs.total }}"
+#                    },
+#                    {
+#                      "type": "mrkdwn",
+#                      "text": "*Passed:*\n${{ steps.test-summary.outputs.passed }}"
+#                    },
+#                    {
+#                      "type": "mrkdwn",
+#                      "text": "*Failed:*\n${{ steps.test-summary.outputs.failed }}"
+#                    },
+#                    {
+#                      "type": "mrkdwn",
+#                      "text": "*Skipped:*\n${{ steps.test-summary.outputs.skipped }}"
+#                    }
+#                  ]
+#                },
+#                {
+#                  "type": "section",
+#                  "text": {
+#                    "type": "mrkdwn",
+#                    "text": "Branch: *${{ github.ref_name }}*"
+#                  }
+#                },
+#                {
+#                  "type": "actions",
+#                  "elements": [
+#                    {
+#                      "type": "button",
+#                      "text": {
+#                        "type": "plain_text",
+#                        "text": "View Report",
+#                        "emoji": true
+#                      },
+#                      "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+#                    }
+#                  ]
+#                }
+#              ]
+#            }'
